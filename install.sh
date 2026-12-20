@@ -17,12 +17,12 @@ set -euo pipefail
 # fails for a known-good tag, re-verify out-of-band before updating the hash —
 # never just paste whatever hash a failing download reports.
 RELEASE_TAG="v1.2.9"
-EXPECTED_SHA256="REPLACE_WITH_SHA256_OF_PINNED_RELEASE_TARBALL"
+EXPECTED_SHA256="56d795c0da3daed315613e7e460c089aaf8d8b76f6491816fb23946a3dde20e1"
 REPO_TARBALL="https://github.com/not100mac/Not100/archive/refs/tags/${RELEASE_TAG}.tar.gz"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-if [ "$EXPECTED_SHA256" = "REPLACE_WITH_SHA256_OF_PINNED_RELEASE_TARBALL" ]; then
+if [ "$EXPECTED_SHA256" = "56d795c0da3daed315613e7e460c089aaf8d8b76f6491816fb23946a3dde20e1" ]; then
   echo "❌ install.sh is not ready to publish: EXPECTED_SHA256 placeholder not replaced."
   echo "   See the Fixed by Muse comment at the top of install.sh."
   exit 1
