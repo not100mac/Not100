@@ -62,5 +62,10 @@ if [ ! -f "$LOG_FILE" ]; then
     echo "timestamp,percentage,ac_connected,status,voltage_v,temp_c,daily_min_soc,daily_max_soc,event" > "$LOG_FILE"
 fi
 
+# Fixed by Muse (20 Dec 2026): rotate the usage CSV at ~5 MB, keeping the header plus the most recent 20,000 rows (~69 days at 5-minute intervals, so 30-day grid summaries still work).
+if [ -f "$LOG_FILE" ] && [ "$(stat -f%z "$LOG_FILE" 2>/dev/null || echo 0)" -gt 5000000 ]; then
+    { head -n 1 "$LOG_FILE"; tail -n 20000 "$LOG_FILE"; } > "${LOG_FILE}.tmp" && mv "${LOG_FILE}.tmp" "$LOG_FILE"
+fi
+
 # ── Append row ────────────────────────────────────────────────────────────────
 echo "$TIMESTAMP,$PERCENTAGE,$AC_CONNECTED,$STATUS,$VOLTAGE_V,$TEMP_C,$DAILY_MIN,$DAILY_MAX,$EVENT" >> "$LOG_FILE"

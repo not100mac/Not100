@@ -120,15 +120,16 @@ Cmnd_Alias      CHTE = $binfolder/smc -k CHTE -r, $binfolder/smc -k CHTE -w 0000
 Cmnd_Alias      CHIE = $binfolder/smc -k CHIE -r, $binfolder/smc -k CHIE -w 08, $binfolder/smc -k CHIE -w 00
 Cmnd_Alias      CH0J = $binfolder/smc -k CH0J -r, $binfolder/smc -k CH0J -w 01, $binfolder/smc -k CH0J -w 00
 Cmnd_Alias      LOWPOWER = /usr/bin/pmset -a lowpowermode 1, /usr/bin/pmset -a lowpowermode 0
-ALL ALL = NOPASSWD: BATTERYOFF
-ALL ALL = NOPASSWD: BATTERYON
-ALL ALL = NOPASSWD: DISCHARGEOFF
-ALL ALL = NOPASSWD: DISCHARGEON
-ALL ALL = NOPASSWD: LEDCONTROL
-ALL ALL = NOPASSWD: CHTE
-ALL ALL = NOPASSWD: CHIE
-ALL ALL = NOPASSWD: CH0J
-ALL ALL = NOPASSWD: LOWPOWER
+# Fixed by Muse (20 Dec 2026): sudoers rules are scoped to the installing user (placeholder substituted in the visudo action below), not ALL local accounts.
+__NOT100_USER__ ALL = NOPASSWD: BATTERYOFF
+__NOT100_USER__ ALL = NOPASSWD: BATTERYON
+__NOT100_USER__ ALL = NOPASSWD: DISCHARGEOFF
+__NOT100_USER__ ALL = NOPASSWD: DISCHARGEON
+__NOT100_USER__ ALL = NOPASSWD: LEDCONTROL
+__NOT100_USER__ ALL = NOPASSWD: CHTE
+__NOT100_USER__ ALL = NOPASSWD: CHIE
+__NOT100_USER__ ALL = NOPASSWD: CH0J
+__NOT100_USER__ ALL = NOPASSWD: LOWPOWER
 "
 
 # Get parameters
@@ -437,6 +438,15 @@ if [[ "$action" == "visudo" ]]; then
 	if [[ -z "$setting" ]]; then
 		setting="$USER"
 	fi
+	# Fixed by Muse (20 Dec 2026): when run via sudo, $USER is root; fall back to the invoking user, refuse root/unsafe names, and substitute the scoped user into the sudoers template.
+	if [[ "$setting" == "root" && -n "${SUDO_USER:-}" ]]; then
+		setting="$SUDO_USER"
+	fi
+	if [[ -z "$setting" || "$setting" == "root" || ! "$setting" =~ ^[A-Za-z0-9._-]+$ ]]; then
+		log "🚨 Refusing to write sudoers rule without a valid non-root user (pass one: battery visudo <username>)"
+		exit 1
+	fi
+	visudoconfig="${visudoconfig//__NOT100_USER__/$setting}"
 
 	# Set visudo tempfile ownership to current user
 	log "Setting visudo file permissions to $setting"

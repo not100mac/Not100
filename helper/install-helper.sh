@@ -28,7 +28,8 @@ if [ "$USER_SETUP_ONLY" != "--user-setup" ]; then
   sudo cp "$BIN_SRC/battery" /usr/local/bin/battery
   sudo cp "$BIN_SRC/smc" /usr/local/bin/smc
   sudo chmod 755 /usr/local/bin/battery /usr/local/bin/smc
-  sudo chown root:wheel /usr/local/bin/battery /usr/local/bin/smc 2>/dev/null || true
+  # Fixed by Muse (20 Dec 2026): chown failure now fails the install (set -e) instead of being masked with '|| true'.
+  sudo chown root:wheel /usr/local/bin/battery /usr/local/bin/smc
 fi
 
 CONFIG_DIR="$HOME/.battery"
@@ -58,7 +59,8 @@ fi
 
 # Configure passwordless sudo for SMC keys used by Not100 / battery CLI
 if [ "$USER_SETUP_ONLY" != "--user-setup" ]; then
-  sudo /usr/local/bin/battery visudo
+  # Fixed by Muse (20 Dec 2026): pass the installing user explicitly so the sudoers rule is scoped to them, not every local account (sudo would otherwise see USER=root).
+  sudo /usr/local/bin/battery visudo "$USER"
 fi
 
 # Write LaunchAgents using current user's $HOME
@@ -232,5 +234,5 @@ done
 if /usr/bin/sudo -n /usr/local/bin/smc -k CHTE -r >/dev/null 2>&1 || /usr/bin/sudo -n /usr/local/bin/smc -k CH0B -r >/dev/null 2>&1; then
   echo "✅ Not100 helper setup complete! You can switch back to Not100."
 else
-  echo "⚠️  Files installed, but passwordless SMC test did not pass yet. Run: sudo /usr/local/bin/battery visudo"
+  echo "⚠️  Files installed, but passwordless SMC test did not pass yet. Run: sudo /usr/local/bin/battery visudo $USER"
 fi

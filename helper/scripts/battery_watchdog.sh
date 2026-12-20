@@ -15,6 +15,15 @@ LOG="$HOME/.battery/battery_watchdog.log"
 
 timestamp() { date '+%Y-%m-%d %H:%M:%S'; }
 
+# Fixed by Muse (20 Dec 2026): verify a PID file still points at the expected process before trusting/killing it (guards against PID reuse).
+pid_matches() {
+    _pm_pid="$1"; _pm_pattern="$2"
+    case "$_pm_pid" in ''|*[!0-9]*) return 1 ;; esac
+    _pm_cmd=$(ps -p "$_pm_pid" -o command= 2>/dev/null) || return 1
+    [ -n "$_pm_cmd" ] && echo "$_pm_cmd" | grep -Eq "$_pm_pattern"
+}
+
+
 # Cap log at 2 MB
 if [ -f "$LOG" ] && [ "$(stat -f%z "$LOG" 2>/dev/null || echo 0)" -gt 2000000 ]; then
     tail -n 1000 "$LOG" > "${LOG}.tmp" && mv "${LOG}.tmp" "$LOG"
@@ -26,15 +35,19 @@ if [ -f "$AUTO_DISCH_FILE" ]; then
     _AD_RAW=$(cat "$AUTO_DISCH_FILE" 2>/dev/null | tr -d '[:space:]')
     _AD_STOP=$(echo "$_AD_RAW" | cut -d'|' -f1)
     _AD_RESTORE=$(echo "$_AD_RAW" | cut -d'|' -f2)
-    [ -z "$_AD_STOP" ] && _AD_STOP=60
-    [ -z "$_AD_RESTORE" ] && _AD_RESTORE="$_AD_STOP"
+    # Fixed by Muse (20 Dec 2026): a malformed auto-discharge marker still restores AC for safety, but no longer invents a 60% maintain target.
+    case "$_AD_STOP" in ''|*[!0-9]*) _AD_STOP="" ;; esac
+    case "$_AD_RESTORE" in ''|*[!0-9-]*) _AD_RESTORE="" ;; esac
     _APP_RUNNING=0
     pgrep -x Not100 >/dev/null 2>&1 && _APP_RUNNING=1
-    if [ "$_APP_RUNNING" -eq 0 ] || { [ -n "$PERCENT" ] && [ "$PERCENT" -le "$_AD_STOP" ]; } || { [ -n "$PERCENT" ] && [ "$PERCENT" -le 20 ]; }; then
-        echo "$(timestamp) - ⚠️  Recovering auto-discharge (app=${_APP_RUNNING}, pct=${PERCENT}%, target=${_AD_STOP}%) — restoring AC & maintain ${_AD_RESTORE}." >> "$LOG"
+    if [ "$_APP_RUNNING" -eq 0 ] || [ -z "$_AD_STOP" ] || { [ -n "$PERCENT" ] && [ "$PERCENT" -le "$_AD_STOP" ]; } || { [ -n "$PERCENT" ] && [ "$PERCENT" -le 20 ]; }; then
+        echo "$(timestamp) - ⚠️  Recovering auto-discharge (app=${_APP_RUNNING}, pct=${PERCENT}%, target=${_AD_STOP:-unknown}%) — restoring AC." >> "$LOG"
         /usr/local/bin/battery adapter off >> "$LOG" 2>&1 || true
         rm -f "$AUTO_DISCH_FILE"
-        /usr/local/bin/battery maintain "$_AD_RESTORE" >> "$LOG" 2>&1 || true
+        # Fixed by Muse (20 Dec 2026): only re-apply a maintain target that was actually recorded; never default to 60%.
+        if [ -n "$_AD_RESTORE" ]; then
+            /usr/local/bin/battery maintain "$_AD_RESTORE" >> "$LOG" 2>&1 || true
+        fi
         exit 0
     fi
 fi
@@ -46,7 +59,8 @@ if [ "${ON_AC:-0}" -eq 0 ]; then exit 0; fi
 for lockfile in "$HOME/.battery/calibrate.pid" "$HOME/.battery/charge.pid"; do
     if [ -f "$lockfile" ]; then
         _LOCK_PID=$(cat "$lockfile" 2>/dev/null | tr -d '[:space:]')
-        if [ -n "$_LOCK_PID" ] && ps -p "$_LOCK_PID" >/dev/null 2>&1; then
+        # Fixed by Muse (20 Dec 2026): only treat the lock as live if the PID's command matches calibration/charge work.
+        if pid_matches "$_LOCK_PID" 'do_calibration|battery (charge|discharge)'; then
             exit 0
         fi
     fi
@@ -55,7 +69,7 @@ done
 # Skip if temp guard has intentionally paused charging
 [ -f "$HOME/.battery/.temp_guard_paused" ] && exit 0
 
-# Read the intended limit (skip if stopped; default 60 if file missing)
+# Read the intended limit (skip if stopped)
 MAINTAIN_RAW=$(cat "$MAINTAIN_FILE" 2>/dev/null | tr -d '[:space:]')
 if [ "$MAINTAIN_RAW" = "stop" ]; then
     echo "$(timestamp) - ✅ Battery at ${PERCENT}% (maintain=stop). OK." >> "$LOG"
@@ -67,17 +81,18 @@ if [ -n "$MAINTAIN_RAW" ]; then
     UPPER_LIMIT=$(echo "$MAINTAIN_RAW" | grep -oE '[0-9]+' | tail -1)
     TARGET="$MAINTAIN_RAW"
 fi
-if [ -z "$UPPER_LIMIT" ]; then
-    LOWER_LIMIT=60
-    UPPER_LIMIT=60
-    TARGET="60"
+# Fixed by Muse (20 Dec 2026): never invent a 60% limit the user did not choose: with no recorded target the watchdog is a no-op.
+if [ -z "${UPPER_LIMIT:-}" ] || [ -z "${LOWER_LIMIT:-}" ]; then
+    echo "$(timestamp) - ℹ️  No maintain target recorded — watchdog no-op (no default limit imposed)." >> "$LOG"
+    exit 0
 fi
 
 # Check whether maintain daemon is alive
 DAEMON_ALIVE=0
 if [ -f "$PID_FILE" ]; then
     _BATT_PID=$(cat "$PID_FILE" 2>/dev/null | tr -d '[:space:]')
-    if [ -n "$_BATT_PID" ] && ps -p "$_BATT_PID" >/dev/null 2>&1; then
+    # Fixed by Muse (20 Dec 2026): daemon counts as alive only if the PID's command is the battery maintain process.
+    if pid_matches "$_BATT_PID" 'battery.*maintain'; then
         DAEMON_ALIVE=1
     fi
 fi

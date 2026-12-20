@@ -72,7 +72,10 @@ cleanup() {
     smc_enable_charging
     # Remove PID BEFORE restoring maintain daemon so battery CLI doesn't report stale kill
     rm -f "$CALIB_PID_FILE"
-    [ -n "$CAFF_PID" ] && kill "$CAFF_PID" 2>/dev/null
+    # Fixed by Muse (20 Dec 2026): only kill the recorded caffeinate PID if it is still caffeinate (PID-reuse guard).
+    if [ -n "${CAFF_PID:-}" ] && ps -p "$CAFF_PID" -o command= 2>/dev/null | grep -q caffeinate; then
+        kill "$CAFF_PID" 2>/dev/null
+    fi
     # Restore daemon (try both bootstrap and load as fallback)
     launchctl bootstrap gui/$USER_ID "$BATTERY_PLIST" 2>/dev/null \
         || launchctl load "$BATTERY_PLIST" 2>/dev/null
@@ -248,7 +251,10 @@ echo "$DATE"           > "$CALIB_DONE_FILE"
 echo "Next due: $NEXT" >> "$CALIB_DONE_FILE"
 
 # Stop caffeinate
-kill $CAFF_PID 2>/dev/null
+# Fixed by Muse (20 Dec 2026): verify the PID is still caffeinate before killing it (PID-reuse guard).
+if [ -n "${CAFF_PID:-}" ] && ps -p "$CAFF_PID" -o command= 2>/dev/null | grep -q caffeinate; then
+    kill "$CAFF_PID" 2>/dev/null
+fi
 
 log "=== ✅ Calibration complete! Next due: $NEXT ==="
 

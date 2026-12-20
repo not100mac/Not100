@@ -4,8 +4,8 @@ Not100 Licensing & Open Components Notice
 Copyright (c) 2026 Chandan. All rights reserved.
 The compiled Not100 application is proprietary freeware/freemium software.
 You may download and use the Free edition for personal use, and evaluate Pro
-features during the 7-day trial. Purchasing a Pro license grants activation rights
-on up to 3 personal Macs (transferable via deactivation).
+features during the 14-day trial. Purchasing a Pro license grants activation rights
+on up to 5 personal Macs (transferable via deactivation).
 
 2. Open Helper Components (`helper/` and `install.sh`)
 The bash CLI scripts and AppleSMC helper packaging in `helper/` build upon

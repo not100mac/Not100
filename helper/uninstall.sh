@@ -12,6 +12,8 @@ echo "   Tip: If you activated a Pro key, click Settings → Deactivate Mac in N
 if [ -x /usr/local/bin/battery ]; then
   /usr/local/bin/battery maintain stop >/dev/null 2>&1 || true
   /usr/local/bin/battery adapter off >/dev/null 2>&1 || true
+  # Fixed by Muse (20 Dec 2026): explicitly re-enable charging in case it was paused (Heat Guard / sleep guard / manual pause).
+  /usr/local/bin/battery charging on >/dev/null 2>&1 || true
 fi
 
 if [ -x /usr/local/bin/smc ]; then
@@ -20,7 +22,13 @@ if [ -x /usr/local/bin/smc ]; then
   /usr/bin/sudo -n /usr/local/bin/smc -k CHIE -w 00 >/dev/null 2>&1 \
     || /usr/bin/sudo -n /usr/local/bin/smc -k CH0J -w 00 >/dev/null 2>&1 \
     || /usr/bin/sudo -n /usr/local/bin/smc -k CH0I -w 00 >/dev/null 2>&1 || true
+  # Fixed by Muse (20 Dec 2026): reset MagSafe LED to the system default (ACLC 00).
+  /usr/bin/sudo -n /usr/local/bin/smc -k ACLC -w 00 >/dev/null 2>&1 || true
 fi
+
+# Fixed by Muse (20 Dec 2026): restore normal macOS sleep and performance mode: clamshell no-sleep (disablesleep) and Low Power Mode must not outlive the app. Warn instead of aborting if the admin prompt is declined.
+sudo /usr/bin/pmset -a disablesleep 0 >/dev/null 2>&1 || echo "⚠️  Could not reset disablesleep — run: sudo pmset -a disablesleep 0"
+sudo /usr/bin/pmset -a lowpowermode 0 >/dev/null 2>&1 || echo "⚠️  Could not reset Low Power Mode — run: sudo pmset -a lowpowermode 0"
 
 # 2. Quit Not100.app cleanly
 osascript -e 'tell application "Not100" to quit' >/dev/null 2>&1 || true

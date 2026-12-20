@@ -19,6 +19,15 @@ RESUME_THRESHOLD=$(( PAUSE_THRESHOLD - 2 ))
 
 timestamp() { date '+%Y-%m-%d %H:%M:%S'; }
 
+# Fixed by Muse (20 Dec 2026): verify a PID file still points at the expected process before trusting/killing it (guards against PID reuse).
+pid_matches() {
+    _pm_pid="$1"; _pm_pattern="$2"
+    case "$_pm_pid" in ''|*[!0-9]*) return 1 ;; esac
+    _pm_cmd=$(ps -p "$_pm_pid" -o command= 2>/dev/null) || return 1
+    [ -n "$_pm_cmd" ] && echo "$_pm_cmd" | grep -Eq "$_pm_pattern"
+}
+
+
 # ── Early exit if guard is disabled (before ANY expensive calls) ──────────────
 [ ! -f "$GUARD_ENABLED_FILE" ] && exit 0
 
@@ -26,7 +35,8 @@ timestamp() { date '+%Y-%m-%d %H:%M:%S'; }
 for lockfile in "$HOME/.battery/calibrate.pid" "$HOME/.battery/charge.pid"; do
     if [ -f "$lockfile" ]; then
         _LOCK_PID=$(cat "$lockfile" 2>/dev/null | tr -d '[:space:]')
-        if [ -n "$_LOCK_PID" ] && ps -p "$_LOCK_PID" >/dev/null 2>&1; then
+        # Fixed by Muse (20 Dec 2026): only treat the lock as live if the PID's command matches calibration/charge work.
+        if pid_matches "$_LOCK_PID" 'do_calibration|battery (charge|discharge)'; then
             exit 0
         fi
     fi
